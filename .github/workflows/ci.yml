@@ -32,39 +32,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: Test changed-areas script
+        run: bash .github/scripts/changed-areas.test.sh
       - id: filter
         name: Find changed areas
         shell: bash
-        run: |
-          # Scheduled and manual runs check everything.
-          if [[ "${{ github.event_name }}" == "schedule" || "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            echo "client=true" >> "$GITHUB_OUTPUT"
-            echo "server=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            base="origin/${{ github.base_ref }}"
-          else
-            base="${{ github.event.before }}"
-            # First push to a branch has no previous commit.
-            if [[ "$base" =~ ^0+$ ]] || ! git cat-file -e "$base" 2>/dev/null; then
-              # A new repo has one commit and no parent. Check everything.
-              if ! git rev-parse --verify --quiet HEAD~1 >/dev/null; then
-                echo "client=true" >> "$GITHUB_OUTPUT"
-                echo "server=true" >> "$GITHUB_OUTPUT"
-                exit 0
-              fi
-              base="HEAD~1"
-            fi
-          fi
-          files=$(git diff --name-only "$base"...HEAD)
-          echo "$files"
-          # Changes to CI config re-run everything.
-          ci=$(grep -qE '^\.github/' <<< "$files" && echo true || echo false)
-          client=$(grep -qE '^client/' <<< "$files" && echo true || echo "$ci")
-          server=$(grep -qE '^server/' <<< "$files" && echo true || echo "$ci")
-          echo "client=$client" >> "$GITHUB_OUTPUT"
-          echo "server=$server" >> "$GITHUB_OUTPUT"
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: bash .github/scripts/changed-areas.sh
 
   client-audit:
     name: 'client: audit'
